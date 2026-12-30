@@ -1,6 +1,6 @@
 # Transcript
 
-Transcript is a proof-of-concept written in C++20 that transcribes a recorded audio file using the newly released text-to-speech library of AI models released by Telegram. In the current state, the program loads a `.tzf` recognizer model and a `Silero VAD ONNX` model, reads raw 16 kHz mono float PCM audio, feeds it to the `TinyASR` library in 1-second chunks, and prints the recognized segments as JSON lines.
+Transcript is a proof-of-concept written in `C++20` that transcribes a recorded audio file using the newly released text-to-speech library of AI models from `Telegram`. The program loads a `.tzf` recognizer model and a `Silero VAD ONNX` model, reads raw 16 kHz mono float PCM audio, feeds it to the `TinyASR` library in 1-second chunks, and prints the recognized segments as JSON lines.
 
 ## Requirements
 
