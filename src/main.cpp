@@ -1,8 +1,10 @@
 #include <transcript/tinyasr.hpp>
+#include <transcript/wave.hpp>
 
 #include <algorithm>
 #include <unordered_map>
 #include <filesystem>
+#include <cctype>
 #include <cstddef>
 #include <exception>
 #include <iostream>
@@ -23,7 +25,7 @@ const std::unordered_map<std::string,std::string> models = {
 void print_help(void) {
     
     std::cout << "Usage: transcript OPTION [PARAMETER]... [FLAG]...\n\n"
-        "Transcribes the specified audio or video file.\n\n";
+        "Transcribes the specified WAVE audio file.\n\n";
     
     std::cout << "Available Options:\n\n"
         "    -t | --transcribe : Transcribes the specified file.\n"
@@ -58,7 +60,7 @@ int transcribe(std::string &file, std::string &language) {
     //////////////////////////////////
     
     for (auto &ch : language) {
-        ch = tolower(ch);
+        ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     }
     
     auto model = models.find(language);
@@ -79,7 +81,7 @@ int transcribe(std::string &file, std::string &language) {
     
     std::string sillero_model = "data/silero_vad.onnx";
     
-    if (!std::filesystem::exists(model_file)) {
+    if (!std::filesystem::exists(sillero_model)) {
         std::cerr << "[x] Missing sillero model..." << std::endl;
         return 4;
     }
@@ -87,7 +89,7 @@ int transcribe(std::string &file, std::string &language) {
     //////////////////////////////////
     
     try {
-        const auto pcm = transcript::read_pcm(file);
+        const auto pcm = transcript::read_wave(file);
 
         auto models = transcript::Models::from_files(model_file, sillero_model);
         transcript::File file(models, language, 1);
@@ -155,8 +157,8 @@ int main(int argc, char* argv[]) {
         } break;
         
         case OPTION_TRANSCRIBE: {
-            transcribe(file, language);
-        } break;
+            return transcribe(file, language);
+        }
     }
     
     return 0;
