@@ -2,6 +2,8 @@
 
 Transcript is a proof-of-concept written in `C++20` that transcribes a recorded audio file using the newly released text-to-speech library of AI models from `Telegram`. The program loads a `.tzf` recognizer model and a `Silero VAD ONNX` model, reads raw 16 kHz mono float PCM audio, feeds it to the `TinyASR` library in 1-second chunks, and prints the recognized segments as JSON lines.
 
+![Options](img/options.png)
+
 ## Requirements
 
 - CMake 3.20+ and a C++20 compiler
