@@ -20,6 +20,7 @@ add_library(tinyasr STATIC IMPORTED)
 
 add_executable(transcript
     src/main.cpp
+    src/tinyasr.cpp
 )
 
 target_include_directories(transcript PRIVATE

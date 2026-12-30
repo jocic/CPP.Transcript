@@ -1,8 +1,6 @@
 # Transcript
 
-TinyASR test: a small C++20 command-line program that transcribes a recorded audio file using the bundled [tinyasr](libs/tinyasr/include/tinyasr.h) on-device speech recognition library.
-
-The program loads a `.tzf` recognizer model and a Silero VAD ONNX model, reads raw 16 kHz mono float PCM audio, feeds it to tinyasr in 1-second chunks, and prints the recognized segments as JSON lines.
+Transcript is a proof-of-concept written in C++20 that transcribes a recorded audio file using the newly released text-to-speech library of AI models released by Telegram. In the current state, the program loads a `.tzf` recognizer model and a `Silero VAD ONNX` model, reads raw 16 kHz mono float PCM audio, feeds it to the `TinyASR` library in 1-second chunks, and prints the recognized segments as JSON lines.
 
 ## Requirements
 
@@ -10,19 +8,6 @@ The program loads a `.tzf` recognizer model and a Silero VAD ONNX model, reads r
 - Threads (linked via `Threads::Threads`)
 - Linux x86_64 — the bundled `libs/tinyasr/linux_x86_64.a` static library is built for this platform
 - Optional, for the sample workflow: `arecord` (ALSA), `ffmpeg`, and `jq`
-
-## Project layout
-
-| Path | Description |
-| --- | --- |
-| `CMakeLists.txt` | CMake build; imports the bundled tinyasr static library and places the executable in `dist/` |
-| `src/main.cpp` | C++20 implementation of the CLI |
-| `libs/tinyasr/include/` | `tinyasr.h` and `tinylid.h` (library API and language identification) |
-| `libs/tinyasr/linux_x86_64.a` | Prebuilt tinyasr static library |
-| `data/models/` | Recognizer model(s) (`.tzf`) |
-| `data/silero_vad.onnx` | Silero VAD model (v5/v6) |
-| `data/samples/` | Sample WAV and converted 16 kHz mono float audio |
-| `dist/` | Build output directory (`dist/transcript`) |
 
 ## Build
 
