@@ -13,11 +13,16 @@ Supported WAVE input: RIFF/WAVE with 8/16/24/32-bit integer PCM or 32/64-bit IEE
 ```sh
 arecord --format=S16_LE sample.wav
 
-transcript -t -f sample.wav -l sr
-
-# Or print just the transcribed text:
-transcript -p -f sample.wav -l sr
+transcript -f sample.wav -l sr -F plaintext
 ```
+
+## Versioning Scheme
+
+I use a 3-digit [Semantic Versioning](https://semver.org/spec/v2.0.0.html) identifier, for example 1.0.2. These digits have the following meaning:
+
+*   The first digit (1) specifies the MAJOR version number.
+*   The second digit (0) specifies the MINOR version number.
+*   The third digit (2) specifies the PATCH version number.
 
 ## Requirements
 
@@ -43,3 +48,10 @@ make
 ```
 
 In both cases the executable is written to `dist/transcript` (set by `CMAKE_RUNTIME_OUTPUT_DIRECTORY` in `CMakeLists.txt`).
+
+## Copyright & License
+
+Copyright (C) 2027 Đorđe Jocić
+
+Licensed under the Apache v2.0 license.
+
