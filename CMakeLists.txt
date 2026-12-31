@@ -3,6 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 project(transcript LANGUAGES CXX)
 
 find_package(Threads REQUIRED)
+find_library(PORTAUDIO_LIBRARY portaudio)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,6 +17,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_
     set(TINYASR_LIBRARY "${CMAKE_CURRENT_SOURCE_DIR}/libs/tinyasr/linux_x86_64.a")
 else()
     message(FATAL_ERROR "No bundled tinyasr library for ${CMAKE_SYSTEM_NAME}/${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+
+if(NOT PORTAUDIO_LIBRARY)
+    message(FATAL_ERROR "PortAudio library not found (dev-portaudio|portaudio-devel).")
 endif()
 
 add_library(tinyasr STATIC IMPORTED)
@@ -34,6 +39,7 @@ target_include_directories(transcript PRIVATE
 target_link_libraries(transcript PRIVATE
     tinyasr
     Threads::Threads
+    ${PORTAUDIO_LIBRARY}
 )
 
 set_target_properties(tinyasr PROPERTIES

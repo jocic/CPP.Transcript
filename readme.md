@@ -11,9 +11,12 @@ Supported WAVE input: RIFF/WAVE with 8/16/24/32-bit integer PCM or 32/64-bit IEE
 ## Example
 
 ```sh
+# Transcribe a WAVE file:
 arecord --format=S16_LE sample.wav
-
 transcript -f sample.wav -l sr -F plaintext
+
+# Live microphone transcription (press Ctrl+C to stop and print the result):
+transcript -l sr -F plaintext
 ```
 
 ## Versioning Scheme
@@ -28,7 +31,10 @@ I use a 3-digit [Semantic Versioning](https://semver.org/spec/v2.0.0.html) ident
 
 - CMake 3.20+ and a C++20 compiler
 - Threads (linked via `Threads::Threads`)
+- PortAudio (`libportaudio`) for live microphone transcription; the repository includes a minimal `include/portaudio/portaudio.h` compat header, but the runtime library must be installed (on Fedora: `portaudio`; build headers if you prefer the system ones: `portaudio-devel`)
 - Linux x86_64 — the bundled `libs/tinyasr/linux_x86_64.a` static library is built for this platform
+- A working microphone input device for live mode (default PortAudio input device)
+- Model files next to the binary at `dist/data/models/` (`silero_vad.onnx` and the `.tzf` model for the selected language); CMake copies `data/` into `dist/` automatically
 - Optional, for the sample workflow: `arecord` (ALSA)
 
 ## Build
