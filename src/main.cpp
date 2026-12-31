@@ -29,114 +29,10 @@ const std::unordered_map<std::string,std::string> models = {
 };
 
 std::string runtime_dir;
-std::string language;
-std::string file;
-std::string format;
 
-////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////
-
-namespace {
-
-void append_utf8(std::string& out, unsigned cp) {
-    if (cp <= 0x7F) {
-        out.push_back(static_cast<char>(cp));
-    } else if (cp <= 0x7FF) {
-        out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else if (cp <= 0xFFFF) {
-        out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    } else {
-        out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-        out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-    }
-}
-
-unsigned hex4(std::string_view s, std::size_t pos, bool& ok) {
-    unsigned value = 0;
-    for (std::size_t k = 0; k < 4; ++k) {
-        const char h = s[pos + k];
-        unsigned d = 0;
-        if (h >= '0' && h <= '9') d = static_cast<unsigned>(h - '0');
-        else if (h >= 'a' && h <= 'f') d = static_cast<unsigned>(10 + h - 'a');
-        else if (h >= 'A' && h <= 'F') d = static_cast<unsigned>(10 + h - 'A');
-        else { ok = false; return 0; }
-        value = (value << 4) | d;
-    }
-    return value;
-}
-
-std::string decode_json_string(std::string_view s) {
-    std::string out;
-    out.reserve(s.size());
-    for (std::size_t i = 0; i < s.size(); ++i) {
-        const char c = s[i];
-        if (c != '\\' || i + 1 >= s.size()) {
-            out.push_back(c);
-            continue;
-        }
-        switch (s[++i]) {
-            case '"':  out.push_back('"');  break;
-            case '\\': out.push_back('\\'); break;
-            case '/':  out.push_back('/');  break;
-            case 'b':  out.push_back('\b'); break;
-            case 'f':  out.push_back('\f'); break;
-            case 'n':  out.push_back('\n'); break;
-            case 'r':  out.push_back('\r'); break;
-            case 't':  out.push_back('\t'); break;
-            case 'u': {
-                if (i + 4 >= s.size()) break;
-                bool ok = true;
-                unsigned cp = hex4(s, i + 1, ok);
-                i += 4;
-                if (!ok) break;
-                if (cp >= 0xD800 && cp <= 0xDBFF && i + 6 < s.size() &&
-                    s[i + 1] == '\\' && s[i + 2] == 'u') {
-                    bool ok2 = true;
-                    const unsigned low = hex4(s, i + 3, ok2);
-                    if (ok2 && low >= 0xDC00 && low <= 0xDFFF) {
-                        cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00);
-                        i += 6;
-                    }
-                }
-                append_utf8(out, cp);
-                break;
-            }
-            default: break;
-        }
-    }
-    return out;
-}
-
-// Appends the "text" values of every segment in a tinyasr JSON array, joined by spaces.
-void append_transcribed_text(const std::string& json, bool& first, std::ostream& out) {
-    std::size_t pos = 0;
-    while ((pos = json.find("\"text\"", pos)) != std::string::npos) {
-        pos += 6;
-        const std::size_t colon = json.find(':', pos);
-        if (colon == std::string::npos) break;
-        const std::size_t begin = json.find('"', colon + 1);
-        if (begin == std::string::npos) break;
-        std::size_t end = begin + 1;
-        while (end < json.size()) {
-            if (json[end] == '\\') { end += 2; continue; }
-            if (json[end] == '"') break;
-            ++end;
-        }
-        if (end >= json.size()) break;
-        if (!first) out << ' ';
-        first = false;
-        out << decode_json_string(std::string_view{json}.substr(begin + 1, end - begin - 1));
-        pos = end + 1;
-    }
-}
-
-}  // namespace
+std::string language = "none";
+std::string file     = "";
+std::string format   = "json";
 
 ////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////
@@ -248,6 +144,8 @@ ERROR __transcribe_FILE(void) {
     //////////////////////////////////////////////////////////////
     
     try {
+        
+        const std::size_t chunk = 16000;
     
         const auto pcm = transcript::read_wave(file);
         
@@ -256,19 +154,13 @@ ERROR __transcribe_FILE(void) {
         
         transcript::File file(tinyasr, language, 1);
         
-        bool first = true;
+        std::string json_output = "";
         
         const auto drain = [&]() {
             while (const auto json = file.next()) {
-                if (format == "json") {
-                    std::cout << *json << '\n';
-                } else if (format == "plaintext") {
-                    append_transcribed_text(*json, first, std::cout);
-                }
+                json_output += *json;
             }
         };
-        
-        constexpr std::size_t chunk = 16000;
         
         for (std::size_t i = 0; i < pcm.size(); i += chunk) {
             
@@ -282,8 +174,10 @@ ERROR __transcribe_FILE(void) {
         
         drain();
         
-        if (format == "plaintext" && !first) {
-            std::cout << '\n';
+        if (format == "json") {
+            std::cout << json_output << std::endl;
+        } else if (format == "plaintext") {
+            std::cout << to_plaintext(json_output) << std::endl;
         }
     
     } catch (const std::exception& e) {
