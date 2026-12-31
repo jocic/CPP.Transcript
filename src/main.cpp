@@ -34,7 +34,8 @@ const std::unordered_map<std::string,std::string> models = {
     { "pt", "en-es-it-pt.tzf" },
     { "fr", "fr-de.tzf" },
     { "de", "fr-de.tzf" },
-    { "zh", "zh3_ship.tzf" }
+    { "zh", "zh3_ship.tzf" },
+    { "ja", "ja.tzf" }
 };
 
 std::string runtime_dir;
@@ -62,19 +63,20 @@ ERROR print_help(void) {
         "    -F | --format   : Specify the output format.\n\n";
     
     std::cout << "Languages Codes:\n\n"
+        "    BG : Bulgarian\n"
+        "    BS : Bosnian\n"
+        "    DE : German\n"
         "    EN : English\n"
-        "    ZH : Chinese\n"
         "    ES : Spanish\n"
         "    FR : French\n"
-        "    DE : German\n"
-        "    SR : Serbian\n"
         "    HR : Croatian\n"
-        "    BS : Bosnian\n"
-        "    SL : Slovenian\n"
-        "    MK : Macedonian\n"
-        "    BG : Bulgarian\n"
         "    IT : Italian\n"
-        "    PT : Portuguese\n\n";
+        "    JA : Japanese\n"
+        "    MK : Macedonian\n"
+        "    PT : Portuguese\n"
+        "    SL : Slovenian\n"
+        "    SR : Serbian\n"
+        "    ZH : Chinese\n\n";
     
     std::cout << "Output Formats:\n\n"
         "    JSON      : Set the output format to a timestamped JSON object.\n"
@@ -193,7 +195,7 @@ ERROR __transcribe_FILE(void) {
         if (format == "json") {
             std::cout << json_output << std::endl;
         } else if (format == "plaintext") {
-            if (language == "zh") {
+            if (language == "zh" || language == "ja") {
                 std::cout << to_plaintext(json_output, false) << std::endl;
             } else {
                 std::cout << to_plaintext(json_output, true) << std::endl;
