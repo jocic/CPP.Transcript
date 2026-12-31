@@ -42,7 +42,7 @@ std::string runtime_dir;
 
 std::string language = "none";
 std::string file     = "";
-std::string format   = "json";
+std::string format   = "plaintext";
 
 ////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////
@@ -54,6 +54,7 @@ ERROR print_help(void) {
         "Transcribes the specified WAVE audio file or MIC stream.\n\n";
     
     std::cout << "Options:\n\n"
+        "    -t | --transcribe : Transcribes audio, video or live recording.\n"
         "    -h | --help       : Display this help and exit.\n"
         "    -v | --version    : Display version number.\n\n";
     
@@ -203,7 +204,7 @@ ERROR __transcribe_FILE(void) {
         }
     
     } catch (const std::exception& e) {
-        std::cerr << e.what() << '\n';
+        std::cerr << e.what() << std::endl;
         return ERROR_RUNTIME;
     }
     
@@ -412,7 +413,9 @@ int main(int argc, char* argv[]) {
         
         // Options
         
-        if (argument == "-h" || argument == "--help") {
+        if (argument == "-t" || argument == "--transcribe") {
+            option = OPTION_TRANSCRIBE;
+        } else if (argument == "-h" || argument == "--help") {
             option = OPTION_HELP;
         } else if (argument == "-v" || argument == "--version") {
             option = OPTION_VERSION;
@@ -422,10 +425,8 @@ int main(int argc, char* argv[]) {
         
         else if ((i + 1) < argc) {
             if (argument == "-l" || argument == "--language") {
-                option = OPTION_TRANSCRIBE;
                 language = argv[i + 1];
             } else if (argument == "-f" || argument == "--file") {
-                option = OPTION_TRANSCRIBE;
                 file = argv[i + 1];
             } else if (argument == "-F" || argument == "--format") {
                 format = argv[i + 1];
