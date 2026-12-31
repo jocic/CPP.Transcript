@@ -4,13 +4,9 @@
 #include <algorithm>
 #include <unordered_map>
 #include <filesystem>
-#include <cctype>
-#include <cstddef>
 #include <exception>
 #include <iostream>
-#include <span>
 #include <string>
-#include <string_view>
 
 #include "main.h"
 #include "util.h"
@@ -25,7 +21,11 @@ const std::unordered_map<std::string,std::string> models = {
     { "bs", "bg-sr-hr-bs-sl-mk.tzf" },
     { "sl", "bg-sr-hr-bs-sl-mk.tzf" },
     { "mk", "bg-sr-hr-bs-sl-mk.tzf" },
-    { "bg", "bg-sr-hr-bs-sl-mk.tzf" }
+    { "bg", "bg-sr-hr-bs-sl-mk.tzf" },
+    { "en", "en-es-it-pt.tzf" },
+    { "es", "en-es-it-pt.tzf" },
+    { "it", "en-es-it-pt.tzf" },
+    { "pt", "en-es-it-pt.tzf" }
 };
 
 std::string runtime_dir;
@@ -53,12 +53,16 @@ ERROR print_help(void) {
         "    -F | --format   : Specify the output format.\n\n";
     
     std::cout << "Languages Codes:\n\n"
+        "    EN : English\n"
+        "    ES : Spanish\n"
         "    SR : Serbian\n"
         "    HR : Croatian\n"
         "    BS : Bosnian\n"
         "    SL : Slovenian\n"
         "    MK : Macedonian\n"
-        "    BG : Bulgarian\n\n";
+        "    BG : Bulgarian\n"
+        "    IT : Italian\n"
+        "    PT : Portuguese\n\n";
     
     std::cout << "Output Formats:\n\n"
         "    JSON      : Set the output format to a timestamped JSON object.\n"
@@ -149,14 +153,14 @@ ERROR __transcribe_FILE(void) {
     
         const auto pcm = transcript::read_wave(file);
         
-        auto tinyasr = transcript::Models::
+        const auto tinyasr = transcript::Models::
             from_files(model_path, sillero_path);
-        
-        transcript::File file(tinyasr, language, 1);
         
         std::string json_output = "";
         
-        const auto drain = [&]() {
+        transcript::File file(tinyasr, language, 1);
+        
+        auto drain = [&]() {
             while (const auto json = file.next()) {
                 json_output += *json;
             }
@@ -190,6 +194,8 @@ ERROR __transcribe_FILE(void) {
 
 ERROR __transcribe_LIVE(void) {
     
+    std::cout << ":D" << std::endl;
+    
     return ERROR_NONE;
 }
 
@@ -217,6 +223,7 @@ int main(int argc, char* argv[]) {
         
         else if ((i + 1) < argc) {
             if (argument == "-l" || argument == "--language") {
+                option = OPTION_TRANSCRIBE;
                 language = argv[i + 1];
             } else if (argument == "-f" || argument == "--file") {
                 option = OPTION_TRANSCRIBE;
