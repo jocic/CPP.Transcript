@@ -18,7 +18,7 @@ void to_uppercase(std::string &s) {
     }
 }
 
-std::string to_plaintext(std::string &json) {
+std::string to_plaintext(std::string &json, bool space_out = true) {
     
     std::string output = "";
     std::string substr = "";
@@ -36,7 +36,7 @@ std::string to_plaintext(std::string &json) {
                 substr = std::string(json.begin() + i, json.begin() + j);
                 
                 if (needle_found) {
-                    output += (substr + " ");
+                    output += (space_out ? (substr + " ") : substr);
                     needle_found = false;
                 } else if (substr == "text") {
                     needle_found = true;

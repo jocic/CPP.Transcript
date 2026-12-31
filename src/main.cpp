@@ -25,7 +25,10 @@ const std::unordered_map<std::string,std::string> models = {
     { "en", "en-es-it-pt.tzf" },
     { "es", "en-es-it-pt.tzf" },
     { "it", "en-es-it-pt.tzf" },
-    { "pt", "en-es-it-pt.tzf" }
+    { "pt", "en-es-it-pt.tzf" },
+    { "fr", "fr-de.tzf" },
+    { "de", "fr-de.tzf" },
+    { "zh", "zh3_ship.tzf" }
 };
 
 std::string runtime_dir;
@@ -54,7 +57,10 @@ ERROR print_help(void) {
     
     std::cout << "Languages Codes:\n\n"
         "    EN : English\n"
+        "    ZH : Chinese\n"
         "    ES : Spanish\n"
+        "    FR : French\n"
+        "    DE : German\n"
         "    SR : Serbian\n"
         "    HR : Croatian\n"
         "    BS : Bosnian\n"
@@ -181,7 +187,11 @@ ERROR __transcribe_FILE(void) {
         if (format == "json") {
             std::cout << json_output << std::endl;
         } else if (format == "plaintext") {
-            std::cout << to_plaintext(json_output) << std::endl;
+            if (language == "zh") {
+                std::cout << to_plaintext(json_output, false) << std::endl;
+            } else {
+                std::cout << to_plaintext(json_output, true) << std::endl;
+            }
         }
     
     } catch (const std::exception& e) {

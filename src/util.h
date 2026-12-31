@@ -10,6 +10,6 @@
     
     void to_lowercase(std::string &s);
     void to_uppercase(std::string &s);
-    std::string to_plaintext(std::string &json);
+    std::string to_plaintext(std::string &json, bool space_out);
 
 #endif // UTIL_H
