@@ -1,6 +1,6 @@
 # Transcript
 
-Transcript is a proof-of-concept written in `C++20` that transcribes a recorded audio file using the newly released text-to-speech library of AI models from `Telegram`. The program loads a `.tzf` recognizer model and a `Silero VAD ONNX` model, decodes a WAVE (`.wav`) file, converts it to raw 16 kHz mono float PCM audio in memory, feeds it to the `TinyASR` library in 1-second chunks, and prints the recognized segments as JSON lines (or just the transcribed text with `-p`).
+Transcript is a proof-of-concept written in `C++20` that transcribes a recorded audio file using the newly released text-to-speech library of AI models from `Telegram`. The program loads a `.tzf` recognizer model and a `Silero VAD ONNX` model, decodes a WAVE (`.wav`) file, converts it to raw 16 kHz mono float PCM audio in memory, feeds it to the `TinyASR` library in 1-second chunks, and prints the recognized segments as JSON lines (or just the transcribed text with `-c` to copy to the clipboard). With `-a | --archive`, a `.txt` transcription is saved alongside the input WAV file; in live mode, both a timestamped `.txt` transcription and `.wav` recording are saved.
 
 Supported WAVE input: RIFF/WAVE with 8/16/24/32-bit integer PCM or 32/64-bit IEEE float samples (including `WAVE_FORMAT_EXTENSIBLE`), any channel count and sample rate. Channels are downmixed to mono and resampled to 16 kHz — no external conversion tool is needed.
 
@@ -11,12 +11,12 @@ Supported WAVE input: RIFF/WAVE with 8/16/24/32-bit integer PCM or 32/64-bit IEE
 ## Example
 
 ```sh
-# Transcribe a WAVE file:
+# Transcribe a WAVE file (also writes sample.txt with -a):
 arecord --format=S16_LE sample.wav
-transcript -f sample.wav -l sr -F plaintext
+transcript -t -f sample.wav -l sr -F plaintext -a
 
-# Live microphone transcription (press Ctrl+C to stop and print the result):
-transcript -l sr -F plaintext
+# Live microphone transcription (press Ctrl+C to stop; -a saves transcript_*.txt and transcript_*.wav):
+transcript -t -l sr -F plaintext -a
 ```
 
 ## Versioning Scheme

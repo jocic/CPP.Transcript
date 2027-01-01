@@ -5,8 +5,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <fstream>
+#include <limits>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace transcript {
 namespace {
@@ -212,6 +215,68 @@ std::vector<float> read_wave(const std::filesystem::path& path) {
     }
 
     return resample_to_16k(mono, rate);
+}
+
+void write_wave(const std::filesystem::path& path,
+                std::span<const float> pcm,
+                std::uint32_t sample_rate) {
+    if (sample_rate == 0) {
+        throw Error("Invalid WAVE sample rate");
+    }
+    if (pcm.size() > std::numeric_limits<std::uint32_t>::max() / sizeof(std::int16_t)) {
+        throw Error("WAVE audio data too large");
+    }
+
+    const std::uint32_t data_size = static_cast<std::uint32_t>(
+        pcm.size() * sizeof(std::int16_t));
+    const std::uint32_t byte_rate = sample_rate * sizeof(std::int16_t);
+
+    std::vector<std::uint8_t> bytes;
+    bytes.reserve(44 + data_size);
+
+    auto put16 = [&](std::uint16_t v) {
+        bytes.push_back(static_cast<std::uint8_t>(v & 0xff));
+        bytes.push_back(static_cast<std::uint8_t>((v >> 8) & 0xff));
+    };
+    auto put32 = [&](std::uint32_t v) {
+        bytes.push_back(static_cast<std::uint8_t>(v & 0xff));
+        bytes.push_back(static_cast<std::uint8_t>((v >> 8) & 0xff));
+        bytes.push_back(static_cast<std::uint8_t>((v >> 16) & 0xff));
+        bytes.push_back(static_cast<std::uint8_t>((v >> 24) & 0xff));
+    };
+    auto put_tag = [&](std::string_view tag) {
+        bytes.insert(bytes.end(), tag.begin(), tag.end());
+    };
+
+    put_tag("RIFF");
+    put32(36 + data_size);
+    put_tag("WAVE");
+    put_tag("fmt ");
+    put32(16);
+    put16(1);                                     // PCM
+    put16(1);                                     // mono
+    put32(sample_rate);
+    put32(byte_rate);
+    put16(sizeof(std::int16_t));                  // block align
+    put16(16);                                    // bits per sample
+    put_tag("data");
+    put32(data_size);
+
+    for (const float sample : pcm) {
+        const float clamped = std::clamp(sample, -1.0f, 1.0f);
+        put16(static_cast<std::uint16_t>(
+            static_cast<std::int16_t>(std::llround(clamped * 32767.0f))));
+    }
+
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        throw Error("Couldn't open WAVE file for writing: " + path.string());
+    }
+    out.write(reinterpret_cast<const char*>(bytes.data()),
+              static_cast<std::streamsize>(bytes.size()));
+    if (!out) {
+        throw Error("Couldn't write WAVE file: " + path.string());
+    }
 }
 
 }  // namespace transcript

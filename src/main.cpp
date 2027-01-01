@@ -1,9 +1,15 @@
 #include <transcript/tinyasr.hpp>
 #include <transcript/wave.hpp>
 
+#include <chrono>
 #include <csignal>
+#include <ctime>
+#include <exception>
 #include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -41,8 +47,42 @@ std::string language = "none";
 std::string file     = "";
 std::string format   = "plaintext";
 
+bool archive = false;
 bool copy    = false;
 bool verbose = false;
+
+namespace {
+
+bool write_text_file(const std::filesystem::path& path,
+                     const std::string& text) {
+    
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        std::cerr << "Couldn't write transcription file: "
+                  << path << std::endl;
+        return false;
+    }
+    
+    out << text << '\n';
+    
+    return static_cast<bool>(out);
+}
+
+std::string archive_stamp() {
+    
+    const auto now = std::chrono::system_clock::now();
+    const auto time = std::chrono::system_clock::to_time_t(now);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        now.time_since_epoch()) % 1000;
+    
+    std::ostringstream oss;
+    oss << std::put_time(std::localtime(&time), "%Y%m%d_%H%M%S")
+        << '_' << std::setfill('0') << std::setw(3) << ms.count();
+    
+    return oss.str();
+}
+
+}  // namespace
 
 ////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////
@@ -64,6 +104,7 @@ ERROR print_help(void) {
         "    -F | --format   : Specify the output format.\n\n";
 
     std::cout << "Flags:\n\n"
+        "    -a | --archive : Archive the transcription.\n"
         "    -c | --copy    : Copy transcription to clipboard.\n"
         "    -v | --verbose : Increase verbosity.\n\n";
     
@@ -172,6 +213,14 @@ ERROR __transcribe_FILE(void) {
         sillero_path, language, format);
     
     std::cout << output << std::endl;
+    
+    if (archive) {
+        std::filesystem::path txt_path(file);
+        txt_path.replace_extension(".txt");
+        if (!write_text_file(txt_path, output)) {
+            return ERROR_RUNTIME;
+        }
+    }
     
     if (copy) {
         copy_to_clipboard(output);
@@ -292,6 +341,25 @@ ERROR __transcribe_LIVE(void) {
     
     std::cout << output << std::endl;
     
+    if (archive) {
+        const std::string stem = "transcript_" + archive_stamp();
+        const std::filesystem::path txt_path = stem + ".txt";
+        const std::filesystem::path wav_path = stem + ".wav";
+        
+        if (!write_text_file(txt_path, output)) {
+            restore_signals();
+            return ERROR_RUNTIME;
+        }
+        
+        try {
+            transcript::write_wave(wav_path, pcm, 16000);
+        } catch (const std::exception& e) {
+            std::cerr << e.what() << std::endl;
+            restore_signals();
+            return ERROR_RUNTIME;
+        }
+    }
+    
     if (copy) {
         copy_to_clipboard(output);
     }
@@ -323,24 +391,26 @@ int main(int argc, char* argv[]) {
             option = OPTION_VERSION;
         }
         
+        // Flags
+        
+        else if (argument == "-a" || argument == "--archive") {
+            archive = true;
+        } else if (argument == "-c" || argument == "--copy") {
+            copy = true;
+        } else if (argument == "-v" || argument == "--verbose") {
+            verbose = true;
+        }
+        
         // Parameters
         
         else if ((i + 1) < argc) {
             if (argument == "-l" || argument == "--language") {
-                language = argv[i + 1];
+                language = argv[++i];
             } else if (argument == "-f" || argument == "--file") {
-                file = argv[i + 1];
+                file = argv[++i];
             } else if (argument == "-F" || argument == "--format") {
-                format = argv[i + 1];
+                format = argv[++i];
             }
-        }
-        
-        // Flags
-        
-        else if (argument == "-c" || argument == "--copy") {
-            copy = true;
-        } else if (argument == "-v" || argument == "--verbose") {
-            verbose = true;
         }
     }
     
