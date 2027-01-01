@@ -27,6 +27,7 @@ add_library(tinyasr STATIC IMPORTED)
 
 add_executable(transcript
     src/main.cpp
+    src/microphone.cpp
     src/util.cpp
     src/clipboard.cpp
     src/tinyasr.cpp
