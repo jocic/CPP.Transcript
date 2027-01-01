@@ -10,7 +10,6 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
-#include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -169,59 +168,15 @@ ERROR __transcribe_FILE(void) {
     
     //////////////////////////////////////////////////////////////
     
-    try {
-        
-        const std::size_t chunk = 16000;
+    const auto pcm = transcript::read_wave(file);
     
-        const auto pcm = transcript::read_wave(file);
-        
-        const auto tinyasr = transcript::Models::
-            from_files(model_path, sillero_path);
-        
-        std::string json_output = "";
-        
-        transcript::File file(tinyasr, language, 1);
-        
-        auto drain = [&]() {
-            while (const auto json = file.next()) {
-                json_output += *json;
-            }
-        };
-        
-        for (std::size_t i = 0; i < pcm.size(); i += chunk) {
-            
-            file.push(std::span<const float>
-                { pcm.data() + i, std::min(chunk, pcm.size() - i) });
-            
-            drain();
-        }
-        
-        file.finish();
-        
-        drain();
-        
-        std::string output;
-        
-        if (format == "json") {
-            output = json_output;
-        } else if (format == "plaintext") {
-            if (language == "zh" || language == "ja") {
-                output = to_plaintext(json_output, false);
-            } else {
-                output = to_plaintext(json_output, true);
-            }
-        }
-
-        std::cout << output << std::endl;
-
-        if (copy) {
-            copy_to_clipboard(output);
-            //paste_clipboard();
-        }
+    std::string output = transcribe_pcm(pcm, model_path,
+        sillero_path, language, format);
     
-    } catch (const std::exception& e) {
-        std::cerr << e.what() << std::endl;
-        return ERROR_RUNTIME;
+    std::cout << output << std::endl;
+    
+    if (copy) {
+        copy_to_clipboard(output);
     }
     
     return ERROR_NONE;
@@ -476,50 +431,16 @@ ERROR __transcribe_LIVE(void) {
             return ERROR_RUNTIME;
         }
         
-        constexpr std::size_t chunk = 16000;
-        
-        const auto tinyasr = transcript::Models::
-            from_files(model_path, sillero_path);
-        
-        std::string json_output = "";
-        
-        transcript::File file(tinyasr, language, 1);
-        
-        auto drain = [&]() {
-            while (const auto json = file.next()) {
-                json_output += *json;
-            }
-        };
-        
-        for (std::size_t i = 0; i < pcm.size(); i += chunk) {
-            
-            file.push(std::span<const float>
-                { pcm.data() + i, std::min(chunk, pcm.size() - i) });
-            
-            drain();
-        }
-        
-        file.finish();
-        
-        drain();
-        
-        std::string output;
-        if (format == "json") {
-            output = json_output;
-        } else if (format == "plaintext") {
-            if (language == "zh" || language == "ja") {
-                output = to_plaintext(json_output, false);
-            } else {
-                output = to_plaintext(json_output, true);
-            }
-        }
+        std::string output = transcribe_pcm(pcm, model_path,
+            sillero_path, language, format);
         
         std::cout << output << std::endl;
         
         if (copy) {
             copy_to_clipboard(output);
-            //paste_clipboard();
         }
+        
+        restore_signals();
     
     } catch (const std::exception& e) {
         restore_signals();
