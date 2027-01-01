@@ -3,6 +3,7 @@
 
 #include <chrono>
 #include <csignal>
+#include <cstdint>
 #include <ctime>
 #include <exception>
 #include <filesystem>
@@ -352,7 +353,9 @@ ERROR __transcribe_LIVE(void) {
         }
         
         try {
-            transcript::write_wave(wav_path, pcm, 16000);
+            transcript::write_wave(wav_path, mic_samples(),
+                static_cast<std::uint32_t>(mic_sample_rate()),
+                transcript::WavEncoding::Float32);
         } catch (const std::exception& e) {
             std::cerr << e.what() << std::endl;
             restore_signals();

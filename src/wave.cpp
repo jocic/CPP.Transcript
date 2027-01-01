@@ -219,17 +219,20 @@ std::vector<float> read_wave(const std::filesystem::path& path) {
 
 void write_wave(const std::filesystem::path& path,
                 std::span<const float> pcm,
-                std::uint32_t sample_rate) {
+                std::uint32_t sample_rate,
+                WavEncoding encoding) {
     if (sample_rate == 0) {
         throw Error("Invalid WAVE sample rate");
     }
-    if (pcm.size() > std::numeric_limits<std::uint32_t>::max() / sizeof(std::int16_t)) {
+    const bool is_float = (encoding == WavEncoding::Float32);
+    const std::uint16_t sample_bytes = is_float ? 4 : 2;
+    if (pcm.size() > std::numeric_limits<std::uint32_t>::max() / sample_bytes) {
         throw Error("WAVE audio data too large");
     }
 
     const std::uint32_t data_size = static_cast<std::uint32_t>(
-        pcm.size() * sizeof(std::int16_t));
-    const std::uint32_t byte_rate = sample_rate * sizeof(std::int16_t);
+        pcm.size() * sample_bytes);
+    const std::uint32_t byte_rate = sample_rate * sample_bytes;
 
     std::vector<std::uint8_t> bytes;
     bytes.reserve(44 + data_size);
@@ -253,19 +256,26 @@ void write_wave(const std::filesystem::path& path,
     put_tag("WAVE");
     put_tag("fmt ");
     put32(16);
-    put16(1);                                     // PCM
+    put16(is_float ? 3 : 1);                      // IEEE float or PCM
     put16(1);                                     // mono
     put32(sample_rate);
     put32(byte_rate);
-    put16(sizeof(std::int16_t));                  // block align
-    put16(16);                                    // bits per sample
+    put16(sample_bytes);                          // block align
+    put16(is_float ? 32 : 16);                    // bits per sample
     put_tag("data");
     put32(data_size);
 
     for (const float sample : pcm) {
-        const float clamped = std::clamp(sample, -1.0f, 1.0f);
-        put16(static_cast<std::uint16_t>(
-            static_cast<std::int16_t>(std::llround(clamped * 32767.0f))));
+        if (is_float) {
+            // IEEE float WAV can preserve headroom above 0 dBFS without clipping.
+            std::uint32_t bits32 = 0;
+            std::memcpy(&bits32, &sample, sizeof(bits32));
+            put32(bits32);
+        } else {
+            const float clamped = std::clamp(sample, -1.0f, 1.0f);
+            put16(static_cast<std::uint16_t>(
+                static_cast<std::int16_t>(std::llround(clamped * 32767.0f))));
+        }
     }
 
     std::ofstream out(path, std::ios::binary | std::ios::trunc);

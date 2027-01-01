@@ -7,6 +7,7 @@
     #include <cstddef>
     #include <functional>
     #include <span>
+    #include <vector>
     
     ////////////////////////////////////////////////////////////////
     ////////////////////////////////////////////////////////////////
@@ -23,5 +24,10 @@
     
     // Requests capture to stop; safe to call from a signal handler.
     void mic_stop();
+    
+    // Full-resolution mono capture (native device sample rate, float32 in
+    // [-1, 1]) and that sample rate, valid after mic_close().
+    std::vector<float> mic_samples();
+    double             mic_sample_rate();
     
 #endif // MICROPHONE_N
