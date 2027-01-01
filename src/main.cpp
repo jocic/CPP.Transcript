@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <csignal>
 #include <cstdint>
+#include <cmath>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -16,6 +17,7 @@
 
 #include "main.h"
 #include "util.h"
+#include "clipboard.h"
 
 ////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////
@@ -44,6 +46,8 @@ std::string language = "none";
 std::string file     = "";
 std::string format   = "plaintext";
 
+bool copy = false;
+
 ////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////
@@ -54,7 +58,7 @@ ERROR print_help(void) {
         "Transcribes the specified WAVE audio file or MIC stream.\n\n";
     
     std::cout << "Options:\n\n"
-        "    -t | --transcribe : Transcribes audio, video or live recording.\n"
+        "    -t | --transcribe : Transcribe audio, video or live recording.\n"
         "    -h | --help       : Display this help and exit.\n"
         "    -v | --version    : Display version number.\n\n";
     
@@ -62,6 +66,9 @@ ERROR print_help(void) {
         "    -l | --language : Specify the desired language.\n"
         "    -f | --file     : Specify the transcription file.\n"
         "    -F | --format   : Specify the output format.\n\n";
+
+    std::cout << "Flags:\n\n"
+        "    -c | --copy : Copy transcription to clipboard.\n\n";
     
     std::cout << "Languages Codes:\n\n"
         "    BG : Bulgarian\n"
@@ -193,14 +200,23 @@ ERROR __transcribe_FILE(void) {
         
         drain();
         
+        std::string output;
+        
         if (format == "json") {
-            std::cout << json_output << std::endl;
+            output = json_output;
         } else if (format == "plaintext") {
             if (language == "zh" || language == "ja") {
-                std::cout << to_plaintext(json_output, false) << std::endl;
+                output = to_plaintext(json_output, false);
             } else {
-                std::cout << to_plaintext(json_output, true) << std::endl;
+                output = to_plaintext(json_output, true);
             }
+        }
+
+        std::cout << output << std::endl;
+
+        if (copy) {
+            copy_to_clipboard(output);
+            //paste_clipboard();
         }
     
     } catch (const std::exception& e) {
@@ -211,191 +227,307 @@ ERROR __transcribe_FILE(void) {
     return ERROR_NONE;
 }
 
-namespace {
-
-volatile sig_atomic_t g_stop_live = 0;
-
-void on_live_stop(int) {
-    g_stop_live = 1;
-}
-
-class PortAudio {
-public:
-    PortAudio() {
-        const PaError err = Pa_Initialize();
-        if (err != paNoError) {
-            throw std::runtime_error(std::string("PortAudio init failed: ") +
-                                     Pa_GetErrorText(err));
-        }
-        initialized_ = true;
-    }
-    ~PortAudio() {
-        if (initialized_) Pa_Terminate();
-    }
-
-    PortAudio(const PortAudio&) = delete;
-    PortAudio& operator=(const PortAudio&) = delete;
-
-private:
-    bool initialized_ = false;
-};
-
-int record_callback(const void* input, void* /*output*/,
-                    unsigned long frame_count,
-                    const PaStreamCallbackTimeInfo* /*time_info*/,
-                    PaStreamCallbackFlags /*status_flags*/, void* user_data) {
-    auto* pcm = static_cast<std::vector<float>*>(user_data);
-    if (input != nullptr && frame_count > 0) {
-        const auto* samples = static_cast<const float*>(input);
-        pcm->insert(pcm->end(), samples, samples + frame_count);
-    }
-    return g_stop_live != 0 ? paComplete : paContinue;
-}
-
-}  // namespace
+////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////
 
 ERROR __transcribe_LIVE(void) {
-
+    
     auto model = models.find(language);
-
+    
+    //////////////////////////////////////////////////////////////
+    
     if (model == models.end()) {
         std::cerr << "Unsupported language: " << language << std::endl;
         return ERROR_LANGUAGE;
     }
-
+    
     //////////////////////////////////////////////////////////////
-
-    std::string sillero_path = runtime_dir + "/data/models/silero_vad.onnx";
-    std::string model_path = runtime_dir + "/data/models/" + model->second;
-
+        
+    std::string sillero_path  = runtime_dir +
+        "/data/models/silero_vad.onnx";
+    
+    std::string model_path = runtime_dir +
+        "/data/models/" + model->second;
+    
     if (!std::filesystem::exists(sillero_path)) {
         std::cerr << "Missing sillero model..." << std::endl;
         return ERROR_SILLERO;
     }
-
+    
     if (!std::filesystem::exists(model_path)) {
         std::cerr << "Missing language model..." << std::endl;
         return ERROR_MODEL;
     }
-
+    
     //////////////////////////////////////////////////////////////
-
-    PaStream* stream = nullptr;
-    g_stop_live = 0;
-
+    
+    static volatile sig_atomic_t stop_requested = 0;
+    stop_requested = 0;
+    
+    auto on_stop = [](int) {
+        stop_requested = 1;
+    };
+    
     struct sigaction stop_action {};
-    stop_action.sa_handler = on_live_stop;
+    stop_action.sa_handler = on_stop;
     sigemptyset(&stop_action.sa_mask);
     stop_action.sa_flags = 0;
-
+    
     struct sigaction old_int {};
     struct sigaction old_term {};
-
+    
     sigaction(SIGINT, &stop_action, &old_int);
     sigaction(SIGTERM, &stop_action, &old_term);
-
+    
+    auto restore_signals = [&]() {
+        sigaction(SIGINT, &old_int, nullptr);
+        sigaction(SIGTERM, &old_term, nullptr);
+    };
+    
+    PaError            err;
+    PaDeviceIndex      device_index;
+    PaDeviceInfo*      device_info;
+    PaStream*          device_stream;
+    PaStreamParameters stream_params;
+    double             source_rate;
+    
+    AUDIO_DATA samples;
+    
     try {
+    
+    err = Pa_Initialize();
+    if (err != paNoError) {
+        throw std::runtime_error("Initialization failed...");
+    }
+    
+    device_index = Pa_GetDefaultInputDevice();
+    if (device_index == paNoDevice) {
+        throw std::runtime_error("Input device not found...");
+    }
+    
+    device_info = (PaDeviceInfo*)Pa_GetDeviceInfo(device_index);
+    if (device_info == NULL) {
+        throw std::runtime_error("Device info unavailable...");
+    }
+    
+    source_rate = device_info->defaultSampleRate;
+    
+    auto recoring_fn = [](
+        const void *input, void *output,
+        unsigned long frame_count,
+        const PaStreamCallbackTimeInfo* time_info,
+        PaStreamCallbackFlags status_flags,
+        void *user_data) -> PaError {
+        
+        AUDIO_DATA* data = (AUDIO_DATA*)user_data;
+        
+        if (input != NULL && frame_count > 0) {
+            const int16_t* iptr = (const int16_t*)input;
+            data->buffer.insert(data->buffer.end(),
+                iptr, iptr + frame_count);
+            data->pointer = data->buffer.size();
+        }
+        
+        return stop_requested != 0 ? paComplete : paContinue;
+    };
+    
+    std::cout << "Device Name: " << device_info->name << std::endl
+         << "Sample Rate " << source_rate << std::endl
+         << "Max Input Channels: " << device_info->maxInputChannels << std::endl;
+
+    samples.length  = 0;
+    samples.pointer = 0;
+    
+    stream_params.device                    = device_index;
+    stream_params.channelCount              = 1;
+    stream_params.sampleFormat              = paInt16;
+    stream_params.suggestedLatency          = device_info->defaultLowInputLatency;
+    stream_params.hostApiSpecificStreamInfo = NULL;
+
+    err = Pa_OpenStream(&device_stream, &stream_params, NULL,
+        source_rate, 1600,
+        paNoFlag, recoring_fn, &samples);
+    
+    if (err != paNoError) {
+        throw std::runtime_error("Couln't open stream...");
+    }
+    
+    std::cout << "[*] Starting to record..." << std::endl
+              << "[*] Press Ctrl+C to stop..." << std::endl;
+    
+    err = Pa_StartStream(device_stream);
+    if (err != paNoError) {
+        throw std::runtime_error("Coulnd't start stream...");
+    }
+    
+    while (Pa_IsStreamActive(device_stream) == 1 && stop_requested == 0) {
+        Pa_Sleep(100);
+    }
+    
+    std::cout << "[*] Stopping to record..." << std::endl;
+    
+    err = Pa_CloseStream(device_stream);
+    if (err != paNoError) {
+        throw std::runtime_error("Couldn't close stream...");
+    }
+    
+    err = Pa_Terminate();
+    if (err != paNoError) {
+        throw std::runtime_error("Termination failed...");
+    }
+    
+    } catch (...) {
+        restore_signals();
+        throw;
+    }
+    
+    uint8_t  buffer[4];
+    uint8_t  channel_count;
+    uint32_t sample_rate;
+    uint16_t bits_per_sample;
+    uint32_t byte_rate;
+    uint32_t subchunk2_size;
+    uint32_t chunk_size;
+    
+    try {
+        
+        constexpr double target_rate = 16000.0;
+        
+        std::vector<float> mono;
+        mono.reserve(samples.buffer.size());
+        for (const int16_t sample : samples.buffer) {
+            mono.push_back(static_cast<float>(sample) / 32768.0f);
+        }
+        
         std::vector<float> pcm;
-        pcm.reserve(16000 * 30);  // 30 seconds upfront
-
-        {
-            PortAudio portaudio;
-
-            PaStreamParameters input {};
-            input.device = Pa_GetDefaultInputDevice();
-            if (input.device == paNoDevice) {
-                throw std::runtime_error("No default input device (microphone) found");
+        
+        if (source_rate == target_rate) {
+            pcm = std::move(mono);
+        } else if (source_rate > 0.0 && !mono.empty()) {
+            constexpr double pi = 3.14159265358979323846;
+            constexpr int phase_steps = 256;
+            
+            const double ratio = source_rate / target_rate;
+            const double cutoff_hz =
+                std::min(source_rate * 0.5, target_rate * 0.5) * 0.92;
+            const double fc = cutoff_hz / source_rate;
+            const int radius = static_cast<int>(
+                std::ceil(std::max(4.0, 6.0 * std::max(1.0, ratio))));
+            const int width = 2 * radius + 1;
+            const double window_denom = radius + 1.0;
+            
+            std::vector<std::vector<float>> kernel(phase_steps,
+                std::vector<float>(static_cast<std::size_t>(width)));
+            
+            for (int p = 0; p < phase_steps; ++p) {
+                const double frac = static_cast<double>(p) / phase_steps;
+                double sum = 0.0;
+                
+                for (int j = 0; j < width; ++j) {
+                    const double x = (j - radius) - frac;
+                    const double u = 2.0 * fc * x;
+                    const double sinc = (std::abs(u) < 1e-9)
+                        ? 1.0 : std::sin(pi * u) / (pi * u);
+                    const double hann = 0.5 *
+                        (1.0 + std::cos(pi * x / window_denom));
+                    const float weight = static_cast<float>(sinc * hann);
+                    kernel[static_cast<std::size_t>(p)]
+                          [static_cast<std::size_t>(j)] = weight;
+                    sum += weight;
+                }
+                
+                if (sum != 0.0) {
+                    for (float& weight : kernel[static_cast<std::size_t>(p)]) {
+                        weight = static_cast<float>(weight / sum);
+                    }
+                }
             }
-
-            const PaDeviceInfo* info = Pa_GetDeviceInfo(input.device);
-            input.channelCount = 1;
-            input.sampleFormat = paFloat32;
-            input.suggestedLatency = info ? info->defaultLowInputLatency : 0.0;
-            input.hostApiSpecificStreamInfo = nullptr;
-
-            PaError err = Pa_OpenStream(&stream, &input, nullptr, 16000.0, 1600,
-                                        paClipOff, record_callback, &pcm);
-            if (err != paNoError) {
-                throw std::runtime_error(std::string("Failed to open input stream: ") +
-                                         Pa_GetErrorText(err));
-            }
-
-            err = Pa_StartStream(stream);
-            if (err != paNoError) {
-                Pa_CloseStream(stream);
-                stream = nullptr;
-                throw std::runtime_error(std::string("Failed to start input stream: ") +
-                                         Pa_GetErrorText(err));
-            }
-
-            std::cerr << "Listening... press Ctrl+C to stop." << std::endl;
-            while (Pa_IsStreamActive(stream) == 1) {
-                Pa_Sleep(100);
-            }
-
-            err = Pa_CloseStream(stream);
-            stream = nullptr;
-            if (err != paNoError) {
-                throw std::runtime_error(std::string("Failed to close input stream: ") +
-                                         Pa_GetErrorText(err));
+            
+            const std::size_t out_count = static_cast<std::size_t>(
+                std::ceil(static_cast<double>(mono.size()) / ratio));
+            const auto last = static_cast<int>(mono.size()) - 1;
+            
+            pcm.reserve(out_count);
+            
+            for (std::size_t n = 0; n < out_count; ++n) {
+                const double t = static_cast<double>(n) * ratio;
+                const int center = static_cast<int>(std::floor(t));
+                const int phase = static_cast<int>(
+                    std::llround((t - static_cast<double>(center)) * phase_steps))
+                    % phase_steps;
+                const auto& taps = kernel[static_cast<std::size_t>(phase)];
+                double acc = 0.0;
+                
+                for (int j = 0; j < width; ++j) {
+                    const int idx = center + (j - radius);
+                    if (idx < 0 || idx > last) continue;
+                    acc += static_cast<double>(mono[static_cast<std::size_t>(idx)]) *
+                           taps[static_cast<std::size_t>(j)];
+                }
+                
+                pcm.push_back(static_cast<float>(acc));
             }
         }
-
+        
         if (pcm.empty()) {
-            sigaction(SIGINT, &old_int, nullptr);
-            sigaction(SIGTERM, &old_term, nullptr);
-            std::cerr << "No audio captured from microphone" << std::endl;
+            restore_signals();
+            std::cerr << "No audio captured..." << std::endl;
             return ERROR_RUNTIME;
         }
-
-        const std::size_t chunk = 16000;
-
+        
+        constexpr std::size_t chunk = 16000;
+        
         const auto tinyasr = transcript::Models::
             from_files(model_path, sillero_path);
-
+        
         std::string json_output = "";
-
+        
         transcript::File file(tinyasr, language, 1);
-
+        
         auto drain = [&]() {
             while (const auto json = file.next()) {
                 json_output += *json;
             }
         };
-
+        
         for (std::size_t i = 0; i < pcm.size(); i += chunk) {
-            file.push(std::span<const float>{pcm.data() + i,
-                                             std::min(chunk, pcm.size() - i)});
+            
+            file.push(std::span<const float>
+                { pcm.data() + i, std::min(chunk, pcm.size() - i) });
+            
             drain();
         }
-
+        
         file.finish();
+        
         drain();
-
+        
+        std::string output;
         if (format == "json") {
-            std::cout << json_output << std::endl;
+            output = json_output;
         } else if (format == "plaintext") {
-            if (language == "zh") {
-                std::cout << to_plaintext(json_output, false) << std::endl;
+            if (language == "zh" || language == "ja") {
+                output = to_plaintext(json_output, false);
             } else {
-                std::cout << to_plaintext(json_output, true) << std::endl;
+                output = to_plaintext(json_output, true);
             }
         }
-
-    } catch (const std::exception& e) {
-        if (stream != nullptr) {
-            Pa_CloseStream(stream);
-            stream = nullptr;
+        
+        std::cout << output << std::endl;
+        
+        if (copy) {
+            copy_to_clipboard(output);
+            //paste_clipboard();
         }
-        sigaction(SIGINT, &old_int, nullptr);
-        sigaction(SIGTERM, &old_term, nullptr);
-        std::cerr << e.what() << '\n';
+    
+    } catch (const std::exception& e) {
+        restore_signals();
+        std::cerr << e.what() << std::endl;
         return ERROR_RUNTIME;
     }
 
-    sigaction(SIGINT, &old_int, nullptr);
-    sigaction(SIGTERM, &old_term, nullptr);
-
+    restore_signals();
     return ERROR_NONE;
 }
 
@@ -431,6 +563,12 @@ int main(int argc, char* argv[]) {
             } else if (argument == "-F" || argument == "--format") {
                 format = argv[i + 1];
             }
+        }
+        
+        // Flags
+        
+        else if (argument == "-c" || argument == "--copy") {
+            copy = true;
         }
     }
     

@@ -28,6 +28,7 @@ add_library(tinyasr STATIC IMPORTED)
 add_executable(transcript
     src/main.cpp
     src/util.cpp
+    src/clipboard.cpp
     src/tinyasr.cpp
     src/wave.cpp
 )
@@ -40,6 +41,7 @@ target_link_libraries(transcript PRIVATE
     tinyasr
     Threads::Threads
     ${PORTAUDIO_LIBRARY}
+    ${CMAKE_DL_LIBS}
 )
 
 set_target_properties(tinyasr PROPERTIES

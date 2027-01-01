@@ -5,10 +5,17 @@
     #define VERSION "1.0.0"
     
     #include <iostream>
+    #include <vector>
     
     ////////////////////////////////////////////////////////////////
     ////////////////////////////////////////////////////////////////
     ////////////////////////////////////////////////////////////////
+    
+    typedef struct {
+        std::vector<int16_t> buffer;
+        size_t length;
+        size_t pointer;
+    } AUDIO_DATA;
     
     typedef enum {
         OPTION_NONE       = 0,
